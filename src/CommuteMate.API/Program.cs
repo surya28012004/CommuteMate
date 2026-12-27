@@ -137,6 +137,7 @@ builder.Services.AddSwaggerGen(c =>
 
 
 var app = builder.Build();
+builder.Services.AddMemoryCache();
 
 
 // ------------------------------------

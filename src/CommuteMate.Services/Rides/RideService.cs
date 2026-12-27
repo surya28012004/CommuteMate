@@ -1,6 +1,7 @@
 ﻿using CommuteMate.Core.DTOs;
 using CommuteMate.Core.Entities;
 using CommuteMate.Core.Interfaces;
+using Microsoft.Extensions.Caching.Memory;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -13,11 +14,18 @@ namespace CommuteMate.Services.Rides
     {
         private readonly IRideRepository _rideRepository;
         private readonly IVehicleRepository _vehicleRepository;
+        private readonly IMemoryCache _cache;
+        private static readonly TimeSpan SearchCacheDuration = TimeSpan.FromSeconds(30);
 
-        public RideService(IRideRepository rideRepository, IVehicleRepository vehicleRepository)
+
+        public RideService(
+            IRideRepository rideRepository,
+            IVehicleRepository vehicleRepository,
+            IMemoryCache cache)
         {
             _rideRepository = rideRepository ?? throw new ArgumentNullException(nameof(rideRepository));
             _vehicleRepository = vehicleRepository ?? throw new ArgumentNullException(nameof(vehicleRepository));
+            _cache = cache ?? throw new ArgumentNullException(nameof(cache));
         }
 
         public async Task<RideResponse> CreateRideAsync(CreateRideRequest request, int userId, CancellationToken ct)
@@ -72,31 +80,36 @@ namespace CommuteMate.Services.Rides
             var rides = await _rideRepository.GetByPublisherAsync(userId, ct);
             return rides.Select(MapToResponse).ToList();
         }
-        public async Task<List<SearchRidesResponse>> SearchAsync(SearchRidesRequest request, int userId, CancellationToken ct)
+
+        public async Task<PagedResponse<RideResponse>> SearchAsync(
+            SearchRidesRequest request, int userId, CancellationToken ct)
         {
-            var rides = await _rideRepository.SearchRidesAsync(request, userId, ct);
-            return rides.Select(r => new SearchRidesResponse
+            var key = BuildSearchCacheKey(request, userId);
+
+            var result = await _cache.GetOrCreateAsync(key, async entry =>
             {
-                RideId = r.Id,
-                FromCity = r.FromCity,
-                ToCity = r.ToCity,
-                FromArea = r.FromArea ?? string.Empty,
-                ToArea = r.ToArea ?? string.Empty,
-                RideDate = r.RideDate,
-                RideTime = r.RideTime,
-                AvailableSeats = r.AvailableSeats,
-                PricePerSeat = r.PricePerSeat,
-                isRecurring = r.IsRecurring,
-        
-                Note = r.Notes ?? string.Empty,
-                PublisherName = r.Publisher.FullName,
-                publisherRating = r.Publisher.AverageRating, // Placeholder for actual rating logic
-                publishertotalrides = r.Publisher.TotalRides, // Placeholder for actual total rides logic
-                VehicleModel = r.Vehicle.Model,
-                VehicleColor = r.Vehicle.Color,
-                vehicletype = r.Vehicle.Type.ToString()
-            }).ToList();
+                entry.AbsoluteExpirationRelativeToNow = SearchCacheDuration;
+
+                var (rides, totalCount) = await _rideRepository.SearchRidesAsync(request, userId, ct);
+
+                return new PagedResponse<RideResponse>
+                {
+                    Data = rides.Select(MapToResponse).ToList(),   // your existing mapper
+                    Page = request.Page,
+                    PageSize = request.PageSize,
+                    TotalCount = totalCount
+                };
+            });
+
+            return result!;
         }
+
+        private static string BuildSearchCacheKey(SearchRidesRequest r, int userId) =>
+            $"rides:search:{userId}:{r.FromCity?.Trim().ToLowerInvariant()}:" +
+            $"{r.ToCity?.Trim().ToLowerInvariant()}:{r.RideDate}:{r.VehicleType}:{r.MaxPricePerSeat}:" +
+            $"{r.Page}:{r.PageSize}";
+
+
 
         private static RideResponse MapToResponse(Ride ride)
         {

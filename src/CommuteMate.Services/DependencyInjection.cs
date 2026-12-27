@@ -21,6 +21,7 @@ public static class DependencyInjection
     {
         // Register service layer implementations here.
         services.Configure<JwtSettings>(configuration.GetSection(JwtSettings.SectionName));
+        services.AddMemoryCache();
         services.AddScoped<CommuteMate.Core.Interfaces.IAuthService, AuthService>();
         services.AddSingleton<CommuteMate.Core.Interfaces.ITokenService, TokenService>();
         services.AddScoped<IVehicleRepository, VehicleRepository>();

@@ -38,14 +38,16 @@ namespace CommuteMate.Data.Repositories
             return await _context.SaveChangesAsync(ct);
            
         }
-        public async Task<List<Ride>> SearchRidesAsync(SearchRidesRequest request, int excludeUserId, CancellationToken ct)
+        public async Task<(List<Ride> Rides, int TotalCount)> SearchRidesAsync(SearchRidesRequest request, int excludeUserId, CancellationToken ct)
         {
-            var query = _context.Rides
+            var date=request.RideDate ?? DateOnly.FromDateTime(DateTime.UtcNow);
+            IQueryable<Ride> query = _context.Rides
                 .AsNoTracking()
                 .Include(r => r.Publisher)
                 .Include(r => r.Vehicle)
                 .Where(r => r.FromCity==request.FromCity
                 && r.ToCity == request.ToCity
+                && r.Status == RideStatus.Active
                 && r.PublisherId != excludeUserId
                 && r.RideDate == request.RideDate
                 && r.AvailableSeats > 0 );
@@ -57,11 +59,15 @@ namespace CommuteMate.Data.Repositories
             {
                 query = query.Where(r => r.PricePerSeat <= request.MaxPricePerSeat.Value);
             }
-            return await query
+            var totalCount = await query.CountAsync(ct);
+            var rides = await query
                 .OrderByDescending(r => r.RideDate)
                 .ThenByDescending(r => r.RideTime)
-                .Take(50)
+                .ThenBy(r => r.Id)          //tie braker for rides with same date and time
+                .Skip((request.Page - 1) * request.PageSize)
+                .Take(request.PageSize)
                 .ToListAsync(ct);
+            return (rides, totalCount);
         }
         public async Task<Ride?> GetByIdAsync(int rideId, CancellationToken ct)
         {
