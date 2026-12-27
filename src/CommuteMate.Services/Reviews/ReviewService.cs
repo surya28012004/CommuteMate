@@ -1,5 +1,6 @@
 ﻿using CommuteMate.Core.DTOs;
 using CommuteMate.Core.Entities;
+using CommuteMate.Core.Exceptions;
 using CommuteMate.Core.Interfaces;
 using System;
 using System.Collections.Generic;
@@ -10,9 +11,11 @@ namespace CommuteMate.Services.Reviews
     public class ReviewService:IReviewService
     {
         private readonly IReviewRepository _reviewRepository;
-        public ReviewService(IReviewRepository reviewRepository)
+        private readonly IUserRepository _userRepository;
+        public ReviewService(IReviewRepository reviewRepository,IUserRepository userRepository)
         {
             _reviewRepository = reviewRepository;
+            _userRepository = userRepository;
         }
         public async Task<ReviewResponse> CreateAsync(CreateReviewRequest request, int giverID, CancellationToken ct)
         {
@@ -52,13 +55,52 @@ namespace CommuteMate.Services.Reviews
             {
                 Id = review.Id,
                 BookingId = review.BookingId,
-                giverid = review.GiverId,
-                receiverid = review.ReceiverId,
+                GiverId = review.GiverId,
+                ReceiverId = review.ReceiverId,
                 Rating = review.Rating,
                 Comment = review.Comment,
                 CreatedAtUtc = review.CreatedAtUtc
             };
         }
+        public async Task<UserReviewsResponse> GetForUserAsync(
+    int userId,
+    int page,
+    int pageSize,
+    CancellationToken ct)
+        {
+            var user = await _userRepository.GetByIdAsync(userId, ct);
 
+            if (user is null)
+            {
+                throw new ResourceNotFoundException("User not found.");
+            }
+
+            var reviews = await _reviewRepository.GetForReceiverAsync(
+                userId,
+                page,
+                pageSize,
+                ct);
+
+            var totalReviews = await _reviewRepository.CountForReceiverAsync(
+                userId,
+                ct);
+
+            return new UserReviewsResponse
+            {
+                Data = reviews.Select(review => new ReviewResponse
+                {
+                    Id = review.Id,
+                    BookingId = review.BookingId,
+                    GiverId = review.GiverId,
+                    ReceiverId = review.ReceiverId,
+                    Rating = review.Rating,
+                    Comment = review.Comment,
+                    CreatedAtUtc = review.CreatedAtUtc
+                }).ToList(),
+                AverageRating = user.AverageRating,
+                TotalReviews = totalReviews
+            };
         }
+
+    }
 }

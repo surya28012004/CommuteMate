@@ -24,6 +24,17 @@ namespace CommuteMate.API.Controllers
             var result = await _reviewService.CreateAsync(request, User.GetUserId(), ct);
             return Ok(result);
         }
+        [HttpGet("user/{userId:int}")]
+        public async Task<ActionResult<UserReviewsResponse>> GetForUser(int userId,[FromQuery] GetUserReviewsRequest request,CancellationToken ct)
+        {
+            var result = await _reviewService.GetForUserAsync(
+                userId,
+                request.Page,
+                request.PageSize,
+                ct);
+
+            return Ok(result);
+        }
 
     }
 }

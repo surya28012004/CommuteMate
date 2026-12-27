@@ -46,5 +46,27 @@ namespace CommuteMate.Data.Repositories
                 throw;
             }
         }
+        public Task<List<Review>> GetForReceiverAsync(int receiverId,
+    int page,
+    int pageSize,
+    CancellationToken ct)
+        {
+            return _context.Reviews
+                .AsNoTracking()
+                .Where(review => review.ReceiverId == receiverId)
+                .OrderByDescending(review => review.CreatedAtUtc)
+                .Skip((page - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync(ct);
+        }
+
+        public Task<int> CountForReceiverAsync(
+            int receiverId,
+            CancellationToken ct)
+        {
+            return _context.Reviews
+                .AsNoTracking()
+                .CountAsync(review => review.ReceiverId == receiverId, ct);
+        }
     }
 }
