@@ -1,17 +1,19 @@
+using CommuteMate.API.Hubs;
+using CommuteMate.API.Middleware;
+using CommuteMate.API.NewFolder;
+using CommuteMate.Core.Interfaces;
+using CommuteMate.Core.Settings;
+using CommuteMate.Data;
+using CommuteMate.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Diagnostics;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
+using Microsoft.OpenApi.Models;
 using System;
 using System.Collections.Generic;
 using System.Text;
-
-using Microsoft.EntityFrameworkCore;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
-using Microsoft.IdentityModel.Tokens;
-using Microsoft.AspNetCore.Diagnostics;
-using Microsoft.AspNetCore.Http;
-using Microsoft.OpenApi.Models;
-using CommuteMate.Data;
-using CommuteMate.Core.Settings;
-using CommuteMate.Services;
-using CommuteMate.API.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -37,6 +39,11 @@ if (!string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddApplicationServices(builder.Configuration);
 
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IRealtimeNotifier, SignalRNotifier>();
+
+
+
 
 // ------------------------------------
 // JWT Settings
@@ -60,6 +67,23 @@ builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.Events = new JwtBearerEvents
+        {
+            // Browsers can't set an Authorization header on a WebSocket,
+            // so SignalR sends the token as ?access_token=...
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+
+                if (!string.IsNullOrEmpty(accessToken) &&
+                    context.HttpContext.Request.Path.StartsWithSegments("/hubs/notifications"))
+                {
+                    context.Token = accessToken;
+                }
+
+                return Task.CompletedTask;
+            }
+        };
         options.RequireHttpsMetadata = true;
         options.SaveToken = true;
 
@@ -174,5 +198,7 @@ app.UseAuthorization();
 // ------------------------------------
 
 app.MapControllers();
+
+app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();

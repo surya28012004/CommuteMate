@@ -2,6 +2,7 @@
 using CommuteMate.Core.Entities;
 using CommuteMate.Core.Enums;
 using CommuteMate.Core.Interfaces;
+using CommuteMate.Services.Notifications;
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -12,10 +13,12 @@ namespace CommuteMate.Services.Bookings
     {
         private readonly IBookingRepository _bookingRepository;
         private readonly IRideRepository _rideRepository;
-        public BookingService(IBookingRepository bookingRepository, IRideRepository rideRepository)
+        private readonly INotificationService _notificationService;
+        public BookingService(IBookingRepository bookingRepository, IRideRepository rideRepository, INotificationService notificationService)
         {
             _bookingRepository = bookingRepository;
             _rideRepository = rideRepository;
+            _notificationService = notificationService;
         }
        
 
@@ -62,6 +65,12 @@ namespace CommuteMate.Services.Bookings
             {
                 throw new Exception("Sorry these seats are not enough available.please try another ride");
             }
+            await _notificationService.NotifyAsync(
+    ride.PublisherId,
+    "New booking",
+    $"{request.SeatsBooked} seat(s) booked on {ride.FromCity} to {ride.ToCity} ({ride.RideDate:dd MMM}).",
+    CancellationToken.None);
+
             booking.Ride = ride; // Include ride details in the response
             return MapToRespose(booking);
 
@@ -90,6 +99,11 @@ namespace CommuteMate.Services.Bookings
                 throw new Exception("You cannot cancel a booking less than 1 hour before the ride starts.");
             }
             await _bookingRepository.CancelBookingAsync(booking, ct);
+            await _notificationService.NotifyAsync(
+                booking.Ride.PublisherId,
+                "Booking cancelled",
+                $"{booking.SeatsBooked} seat(s) cancelled on {booking.Ride.FromCity} to {booking.Ride.ToCity}.",
+                CancellationToken.None);
         }
 
         private static BookingResponse MapToRespose(Booking b)
